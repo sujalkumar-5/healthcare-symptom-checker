@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>HealthConnect - Symptom Checker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background-color: #f9fafb; }
+    .hero { background: linear-gradient(135deg, #dbeafe, #f0f9ff); }
+    .search-input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.4); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Navbar -->
+  <nav class="bg-white shadow">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex h-16 justify-between items-center">
+        <span class="text-xl font-bold text-blue-600">HealthConnect</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="hero py-16 text-center">
+    <h1 class="text-4xl font-extrabold text-gray-800 mb-4">AI Symptom Checker</h1>
+    <p class="text-lg text-gray-600">Enter a symptom to explore possible health conditions (for educational use only).</p>
+  </header>
+
+  <!-- Symptom Checker -->
+  <main class="flex-grow max-w-3xl mx-auto p-6">
+    <label for="symptom-input" class="block mb-2 font-medium text-gray-700">Enter your symptom:</label>
+    <div class="relative mb-4">
+      <input id="symptom-input" type="text" placeholder="e.g. headache, fever, stomach pain..." 
+             class="search-input w-full px-4 py-3 border rounded-lg shadow-sm" />
+      <button id="search-btn" 
+              class="absolute right-2 bottom-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg">
+        Search
+      </button>
+    </div>
+
+    <!-- Results -->
+    <div id="result-container" class="hidden bg-white border rounded-lg shadow-md p-6 mt-6">
+      <h2 class="text-xl font-bold mb-4 text-gray-800">Possible Conditions</h2>
+      <div id="results-list" class="space-y-4"></div>
+    </div>
+
+    <!-- Error -->
+    <div id="error-box" class="hidden mt-4 p-4 rounded bg-red-50 border border-red-200 text-red-700 text-sm"></div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-gray-100 py-4 text-center text-sm text-gray-500">
+    ⚠️ This tool is for educational purposes only. Not a substitute for professional medical advice.
+  </footer>
+
+  <script>
+    // ⚠️ API key (frontend demo only - not safe for production)
+    const API_KEY = "AIzaSyDWfM8KxgF23I0Br9gYbjndoJD_2tJnpCk";
+    const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`;
+
+    const resultBox = document.getElementById("result-container");
+    const resultsList = document.getElementById("results-list");
+    const errorBox = document.getElementById("error-box");
+
+    function show(el) { el.classList.remove("hidden"); }
+    function hide(el) { el.classList.add("hidden"); }
+
+    function parseTextToJSON(text) {
+      try {
+        const match = text.match(/\[([\s\S]*?)\]/);
+        if (match) return JSON.parse(match[0]);
+      } catch {}
+      return text.split(/\n|,/).filter(Boolean).map(t => ({ name: t.trim() }));
+    }
+
+    function renderConditions(conditions) {
+      resultsList.innerHTML = "";
+      if (!conditions.length) {
+        resultsList.innerHTML = `<p class="text-gray-600">No conditions found.</p>`;
+        return;
+      }
+      conditions.forEach(item => {
+        const div = document.createElement("div");
+        div.className = "p-4 bg-gray-50 border rounded-lg";
+        div.innerHTML = `
+          <h3 class="font-semibold text-gray-800">${item.name || "Condition"}</h3>
+          ${item.description ? `<p class="text-sm mt-1 text-gray-700">${item.description}</p>` : ""}
+          ${item.caution ? `<p class="text-xs text-amber-700 mt-2"><strong>Caution:</strong> ${item.caution}</p>` : ""}
+          ${item.when_to_seek_help ? `<p class="text-xs text-blue-700 mt-1"><strong>Seek help if:</strong> ${item.when_to_seek_help}</p>` : ""}
+        `;
+        resultsList.appendChild(div);
+      });
+    }
+
+    async function fetchConditions(symptom) {
+      hide(errorBox);
+      show(resultBox);
+      resultsList.innerHTML = `<p class="text-gray-500">Loading...</p>`;
+
+      const prompt = `You are a cautious medical assistant. 
+      Symptom: "${symptom}". 
+      Return JSON array of possible conditions with keys: 
+      name, description, caution, when_to_seek_help.`;
+
+      try {
+        const res = await fetch(GEMINI_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.3 }
+          })
+        });
+        const data = await res.json();
+        const textResp = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        renderConditions(parseTextToJSON(textResp));
+      } catch (err) {
+        errorBox.textContent = "❌ Error: " + err.message;
+        show(errorBox);
+      }
+    }
+
+    document.getElementById("search-btn").addEventListener("click", () => {
+      const symptom = document.getElementById("symptom-input").value.trim();
+      if (symptom) fetchConditions(symptom);
+    });
+  </script>
+</body>
+</html>
